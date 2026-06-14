@@ -8,6 +8,7 @@ import { DocumentId } from '../../src/platform/inlineEdits/common/dataTypes/docu
 import { IObservableDocument, MutableObservableWorkspace } from '../../src/platform/inlineEdits/common/observableWorkspace';
 import { coalesce } from '../../src/util/vs/base/common/arrays';
 import { Processor } from './alternativeAction/processor';
+import { ISerializedEdit } from './logRecordingTypes';
 import { IInputRow } from './parseInput';
 
 /**
@@ -27,6 +28,12 @@ export interface IProcessedRow {
 		readonly relativePath: string;
 		readonly originalOpIdx: number;
 	};
+	/**
+	 * Per-file next edits (including the anchor file) with each file's
+	 * request-time content, used to build cross-file labels. Files whose content
+	 * could not be reconstructed from the replayed workspace are omitted.
+	 */
+	readonly targetFileEdits: readonly { readonly relativePath: string; readonly docContent: string; readonly edit: ISerializedEdit }[];
 	readonly recordingInfo: IRecordingInformation;
 }
 
@@ -124,6 +131,26 @@ function _processRow(row: IInputRow): IProcessedRow | { error: string } {
 	// Prefer scoring edit URI, fall back to oracle path
 	const activeFilePath = scoring.edits[0]?.documentUri ?? recording.nextUserEdit?.relativePath ?? 'unknown';
 
+	// Resolve each touched file's request-time content for cross-file labels.
+	// Files that compose to no change, or whose content cannot be reconstructed
+	// from the replayed workspace, are dropped.
+	const targetFileEdits: { relativePath: string; docContent: string; edit: ISerializedEdit }[] = [];
+	for (const fileEdit of recording.nextUserEdit.fileEdits) {
+		if (fileEdit.edit.length === 0) {
+			continue;
+		}
+		const docId = replayer.getDocumentIdForRelativePath(fileEdit.relativePath);
+		const doc = docId ? workspace.getDocument(docId) : undefined;
+		if (!doc) {
+			continue;
+		}
+		targetFileEdits.push({
+			relativePath: fileEdit.relativePath,
+			docContent: doc.value.get().value,
+			edit: fileEdit.edit,
+		});
+	}
+
 	return {
 		originalRowIndex: row.originalRowIndex,
 		row,
@@ -133,6 +160,7 @@ function _processRow(row: IInputRow): IProcessedRow | { error: string } {
 		activeDocument,
 		activeFilePath,
 		nextUserEdit: recording.nextUserEdit,
+		targetFileEdits,
 		recordingInfo,
 	};
 }

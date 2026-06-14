@@ -15,6 +15,12 @@ export interface IMessage {
 	readonly content: string;
 }
 
+export interface ITargetFileMetadata {
+	readonly filePath: string;
+	readonly docContent: string;
+	readonly oracleEdits: readonly (readonly [start: number, endEx: number, text: string])[];
+}
+
 export interface ISampleMetadata {
 	readonly rowIndex: number;
 	readonly language: string;
@@ -26,6 +32,12 @@ export interface ISampleMetadata {
 	readonly oracleEdits: readonly (readonly [start: number, endEx: number, text: string])[];
 	readonly originalPrompt: unknown[];
 	readonly modelResponse: string;
+	/** Per-file next edits (anchor + cross-file), each with its request-time content. */
+	readonly targetFiles: readonly ITargetFileMetadata[];
+	/** Convenience list of the files touched by the label, in patch order. */
+	readonly targetFilePaths: readonly string[];
+	/** True when the label edits a file other than the anchor (`filePath`). */
+	readonly isCrossFile: boolean;
 }
 
 export interface ISample {
@@ -61,17 +73,27 @@ export function assembleSample(
 		{ role: 'assistant', content: response.assistant },
 	];
 
+	const anchorFilePath = processedRow.activeFilePath.replace(/\\/g, '/');
+	const targetFiles: ITargetFileMetadata[] = processedRow.targetFileEdits.map(f => ({
+		filePath: f.relativePath.replace(/\\/g, '/'),
+		docContent: f.docContent,
+		oracleEdits: f.edit,
+	}));
+
 	const metadata: ISampleMetadata = {
 		rowIndex: index,
 		language: processedRow.row.activeDocumentLanguageId,
 		strategy,
 		oracleEditCount: processedRow.nextUserEdit?.edit?.length ?? 0,
 		suggestionStatus: processedRow.row.suggestionStatus,
-		filePath: processedRow.activeFilePath.replace(/\\/g, '/'),
+		filePath: anchorFilePath,
 		docContent: processedRow.activeDocument.value.get().value,
 		oracleEdits: processedRow.nextUserEdit?.edit ?? [],
 		originalPrompt: processedRow.row.prompt,
 		modelResponse,
+		targetFiles,
+		targetFilePaths: targetFiles.map(f => f.filePath),
+		isCrossFile: targetFiles.some(f => f.filePath !== anchorFilePath),
 	};
 
 	return { messages, metadata };

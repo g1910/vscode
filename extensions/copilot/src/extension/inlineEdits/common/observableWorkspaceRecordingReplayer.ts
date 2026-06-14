@@ -249,6 +249,18 @@ export class ObservableWorkspaceRecordingReplayer extends Disposable {
 
 		return { lastDocId: this._lastId! };
 	}
+
+	/**
+	 * Resolve the {@link DocumentId} for a recording-relative path using the same
+	 * repo-root join the replayer uses when ingesting `documentEncountered`
+	 * entries. Must be called after {@link replay} so the repo root is known.
+	 */
+	getDocumentIdForRelativePath(relativePath: string): DocumentId | undefined {
+		if (this._repoRootUri === undefined) {
+			return undefined;
+		}
+		return DocumentId.create(joinUriWithRelativePath(this._repoRootUri, relativePath));
+	}
 }
 
 function joinUriWithRelativePath(baseUri: string, relativePath: string): string {

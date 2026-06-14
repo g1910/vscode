@@ -14,6 +14,7 @@ export type NesDatagen = {
 	readonly output: string | undefined;
 	readonly rowOffset: number;
 	readonly workerMode: boolean;
+	readonly patchOrder?: 'first-touch' | 'anchor-first';
 };
 
 export class SimulationOptions {
@@ -175,6 +176,7 @@ export class SimulationOptions {
 				output: argv['out'],
 				rowOffset: typeof argv['row-offset'] === 'number' ? argv['row-offset'] : 0,
 				workerMode: boolean(argv['worker'], false),
+				patchOrder: argv['patch-order'] === 'anchor-first' ? 'anchor-first' : 'first-touch',
 			}
 			: undefined;
 
@@ -252,6 +254,7 @@ export class SimulationOptions {
 			`  --input                            Path to a JSON or JSON Lines file with training data recordings (required)`,
 			`                                     Format is inferred from the extension: .jsonl/.ndjson → JSON Lines, otherwise JSON array`,
 			`  --out                              Output path for the JSON Lines file. Default: <input-path>_output.jsonl`,
+			`  --patch-order                      Per-file patch block order in the label: first-touch (default) | anchor-first`,
 			``,
 			`Global options (placed before 'nes-datagen'):`,
 			`  --config-file                      Path to a JSON config file (required for nes-datagen)`,

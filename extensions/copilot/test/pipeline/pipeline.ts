@@ -34,6 +34,24 @@ function formatElapsed(startTime: number): string {
 	return `${elapsed}s`;
 }
 
+type PatchOrder = 'first-touch' | 'anchor-first';
+
+/**
+ * Order per-file edits for the combined label. `first-touch` preserves the
+ * recording order (the order files were first edited after the request);
+ * `anchor-first` moves the anchor file's block(s) to the front.
+ */
+function orderTargetFiles<T extends { readonly relativePath: string }>(files: readonly T[], anchorFilePath: string, order: PatchOrder): readonly T[] {
+	if (order !== 'anchor-first') {
+		return files;
+	}
+	const anchor = files.filter(f => f.relativePath === anchorFilePath);
+	if (anchor.length === 0) {
+		return files;
+	}
+	return [...anchor, ...files.filter(f => f.relativePath !== anchorFilePath)];
+}
+
 export type RunPipelineOptions = {
 	readonly nesDatagen: NesDatagen | undefined;
 	/**
@@ -119,17 +137,19 @@ export async function runInputPipeline(opts: RunPipelineOptions, log = console.l
 		// Step 4: Generate responses
 		const processedByOriginalIndex = new Map(processed.map(p => [p.originalRowIndex, p]));
 		const responseInputs: IResponseGenerationInput[] = [];
+		const patchOrder: PatchOrder = nesDatagenOpts.patchOrder ?? 'first-touch';
 
 		for (const { originalRowIndex, prompt } of prompts) {
 			const p = processedByOriginalIndex.get(originalRowIndex);
 			if (!p) {
 				continue;
 			}
+			const files = orderTargetFiles(p.targetFileEdits, p.activeFilePath, patchOrder)
+				.map(f => ({ filePath: f.relativePath, docContent: f.docContent, edit: f.edit }));
 			responseInputs.push({
 				index: originalRowIndex,
-				oracleEdits: p.nextUserEdit?.edit,
-				docContent: p.activeDocument.value.get().value,
-				filePath: p.activeFilePath,
+				anchorFilePath: p.activeFilePath,
+				files,
 				userPrompt: prompt.user,
 			});
 		}
@@ -299,6 +319,7 @@ export async function runInputPipelineParallel(opts: SimulationOptions): Promise
 				'--out', resultPath,
 				'--row-offset', String(start),
 				'--parallelism', String(opts.parallelism),
+				'--patch-order', opts.nesDatagen!.patchOrder ?? 'first-touch',
 				'--worker',
 			];
 			if (verbose) {
